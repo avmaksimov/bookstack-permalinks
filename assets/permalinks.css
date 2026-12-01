@@ -1,0 +1,41 @@
+.bspl-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: 8px;
+}
+.bspl-row > nav.breadcrumbs {
+    min-width: 0;
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+}
+.bspl-row > .bspl-copy:not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    align-self: start;
+    justify-self: end;
+    box-sizing: border-box;
+    width: 32px;
+    height: 32px;
+    margin: 0;
+    padding: 6px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    cursor: pointer;
+}
+.bspl-row > .bspl-copy:hover {
+    background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.bspl-row > .bspl-copy:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+.bspl-row > .bspl-copy svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    fill: currentColor;
+}
