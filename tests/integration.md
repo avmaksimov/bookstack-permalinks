@@ -19,3 +19,5 @@ Test against the deployed BookStack version before release. Do not create test u
 12. In TinyMCE, test typing spaces, selecting an entity, saving the page, opening a second link dialog, using the native anchor picker and browsing for links. Confirm the image/media dialogs are unaffected.
 
 13. In both WYSIWYG dialogs, compare the dialog position and result panel height before typing, while loading, with one/many/zero results and after clearing the URL field. Test Space inside and at the end of multi-word TinyMCE queries, including replacement of selected text. Check that the result list scrolls without moving the surrounding dialog.
+
+14. In TinyMCE 6.8.4, type `API `, wait for the results, then type a second word. The trailing space must remain visible after the pause. Compare the panel computed height before and after the search with the native skin loaded; the dialog must not move.

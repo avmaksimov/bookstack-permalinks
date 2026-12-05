@@ -1,8 +1,12 @@
-/* Reserve the full result height from opening to closing the link dialog.
-   On short screens use a smaller fixed height, independent of result count. */
-.bspl-inline-panel {
+/* TinyMCE's skin resets height, padding, margin and borders using
+   .tox :not(svg):not(rect). Scope our rules to the native dialog so they
+   win even when the editor loads its skin after this module. */
+:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-panel {
     box-sizing: border-box;
     height: min(220px, 35vh);
+    min-height: min(220px, 35vh);
+    max-height: min(220px, 35vh);
+    flex: 0 0 auto;
     width: 100%;
     min-width: 0;
     border: 1px solid currentColor;
@@ -12,15 +16,18 @@
     overflow: hidden;
     padding: 2px;
 }
-.bspl-inline-panel .bspl-inline-results:not([hidden]) {
+:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-panel .bspl-inline-results:not([hidden]) {
     display: block;
+    box-sizing: border-box;
     height: 100%;
+    min-height: 0;
+    max-height: 100%;
     overflow-y: auto;
     overscroll-behavior: contain;
 }
-.bspl-inline-panel [hidden] { display: none !important; }
-.bspl-inline-status { padding: 8px; opacity: .75; font-size: .9em; }
-.bspl-inline-item {
+:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-panel [hidden] { display: none !important; }
+:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-status { padding: 8px; opacity: .75; font-size: .9em; }
+:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-item {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -29,14 +36,14 @@
     border-radius: 3px;
     min-width: 0;
 }
-.bspl-inline-item:hover, .bspl-inline-item[aria-selected="true"] {
+:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-item:hover, :is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-item[aria-selected="true"] {
     background: color-mix(in srgb, currentColor 12%, transparent);
 }
-.bspl-inline-item [data-bspl-icon] { flex: 0 0 22px; display: flex; }
-.bspl-inline-item svg { width: 22px; height: 22px; fill: currentColor; }
-.bspl-inline-content { display: grid; min-width: 0; gap: 2px; }
-.bspl-inline-name, .bspl-inline-path { overflow-wrap: anywhere; }
-.bspl-inline-path { opacity: .75; font-size: .85em; }
+:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-item [data-bspl-icon] { flex: 0 0 22px; display: flex; }
+:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-item svg { width: 22px; height: 22px; fill: currentColor; }
+:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-content { display: grid; min-width: 0; gap: 2px; }
+:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-name, :is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-path { overflow-wrap: anywhere; }
+:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-path { opacity: .75; font-size: .85em; }
 
 /* Suppress TinyMCE's URL history/anchor popup only during an entity query. */
 body.bspl-tiny-search-active .tox-dialog__popups { display: none !important; }

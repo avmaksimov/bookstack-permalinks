@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.3
+
+- Prevent TinyMCE URL normalization from removing spaces between search words.
+- Override the TinyMCE skin reset for a stable, scrollable results panel.
+- Add regression coverage for native trim-on-input and late-loaded skin styles.
+
 ## 1.2.2
 
 - Fix Space key handling in the TinyMCE URL field before native delegated keyboard handlers.

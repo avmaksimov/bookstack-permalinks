@@ -1,7 +1,27 @@
 // Shared inline search for the native Lexical and TinyMCE link dialogs.
 const inlineMounted = new WeakSet();
 let inlineSequence = 0;
-const tinySearchInputs = new WeakSet();
+const tinySearchInputs = new WeakMap();
+
+// TinyMCE 6.8.4's urlinput handler calls trim() on every input event.
+// A trailing space is an unfinished search word, not a finished URL.
+// Stop only those intermediate input events before Alloy normalizes them;
+// the next non-space character is processed normally by the native field.
+window.addEventListener('input', event => {
+    const input = event.target;
+    const search = tinySearchInputs.get(input);
+    if (!search || event.isComposing) return;
+    const value = input.value;
+    const term = value.trim();
+    if (value === term || isInlineUrl(term) || term.startsWith('#')) return;
+    event.stopImmediatePropagation();
+    search();
+}, true);
+
+function isInlineUrl(term) {
+    return /^(?:[a-z][a-z\d+.-]*:|\/|\.\.?\/|\?)/i.test(term)
+        || /^[^\s/]+\.[a-z\d-]{2,}(?:[/:?#].*)?$/i.test(term);
+}
 
 // TinyMCE's delegated keyboard handler can consume Space before the input's
 // own listener runs. Intercept only unmodified Space on a mounted URL field,
@@ -27,7 +47,7 @@ function mountInlineSearch(input, tinyDialog = null) {
     if (!container || (!tinyDialog && (!form || !datalist)) || !template || !window.$http?.get) return;
     if (tinyDialog) {
         input.type = 'text'; // Allow ordinary search text, including spaces.
-        tinySearchInputs.add(input);
+        tinySearchInputs.set(input, search);
     }
     inlineMounted.add(input);
     input.removeAttribute('list'); // Native datalist cannot display icons and paths.
@@ -156,10 +176,6 @@ function mountInlineSearch(input, tinyDialog = null) {
         return [...datalist.options].filter(o => o.value && (o.label || o.textContent).toLocaleLowerCase().includes(filter))
             .slice(0, 10).map(o => ({type: 'heading', key: o.value, name: o.label || o.textContent, path: inlineMessages.current_heading}));
     }
-    function isUrl(term) {
-        return /^(?:[a-z][a-z\d+.-]*:|\/|\.\.?\/|\?)/i.test(term)
-            || /^[^\s/]+\.[a-z\d-]{2,}(?:[/:?#].*)?$/i.test(term);
-    }
     function parseResults(html) {
         if (typeof html !== 'string') return [];
         const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -188,7 +204,7 @@ function mountInlineSearch(input, tinyDialog = null) {
         const term = input.value.trim();
         // Native header selection temporarily sets a synthetic header key.
         if (datalist && [...datalist.options].some(o => o.value === term)) return;
-        if (isUrl(term)) return;
+        if (isInlineUrl(term)) return;
         const local = headings(term);
         show(local, term.startsWith('#') && datalist ? inlineMessages.search_empty : inlineMessages.search_hint);
         if (term.startsWith('#') || term.length < 2) return;
@@ -230,7 +246,10 @@ function mountInlineSearch(input, tinyDialog = null) {
         }
     }, true);
     if (document.activeElement === input) search();
-    return close;
+    return () => {
+        close();
+        if (tinyDialog) tinySearchInputs.delete(input);
+    };
 }
 
 // The native dialog is built on demand and focuses its first input on show.
