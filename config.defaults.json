@@ -1,4 +1,5 @@
 {
   "usePermalinksInEditor": true,
-  "usePermalinksInAddressBar": false
+  "usePermalinksInAddressBar": false,
+  "enableInlineLinkSearch": true
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0
+
+- Add inline knowledge base search to the native WYSIWYG link dialog, with entity icons and paths.
+- Preserve current-page heading suggestions, external URLs and the existing browse button.
+- Add keyboard navigation and an independent configuration option.
+
 ## 1.1.0
 
 - Use permanent URLs when inserting links through the native editor link picker.

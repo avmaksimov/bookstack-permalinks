@@ -11,10 +11,11 @@ function check(bool $result): void { if (!$result) throw new RuntimeException('C
 try {
     foreach ([
         ['{}', $defaults, 0],
-        ['{"usePermalinksInEditor":false,"other":42}', ['usePermalinksInEditor'=>false,'usePermalinksInAddressBar'=>false], 0],
-        ['{"usePermalinksInAddressBar":true}', ['usePermalinksInEditor'=>true,'usePermalinksInAddressBar'=>true], 0],
+        ['{"usePermalinksInEditor":false,"other":42}', ['usePermalinksInEditor'=>false,'usePermalinksInAddressBar'=>false,'enableInlineLinkSearch'=>true], 0],
+        ['{"usePermalinksInAddressBar":true}', ['usePermalinksInEditor'=>true,'usePermalinksInAddressBar'=>true,'enableInlineLinkSearch'=>true], 0],
         ['{"usePermalinksInAddressBar":"true"}', $defaults, 1],
         ['{"usePermalinksInEditor":null}', $defaults, 1],
+        ['{"enableInlineLinkSearch":false}', array_replace($defaults, ['enableInlineLinkSearch'=>false]), 0],
         ['[]', $defaults, 1],
         ['{bad', $defaults, 1],
     ] as [$raw, $expected, $warningCount]) {

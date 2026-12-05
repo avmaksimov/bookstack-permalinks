@@ -12,6 +12,7 @@ Copy permanent links to BookStack shelves, books, chapters and pages using the l
 - Available to users who can view the item, including guests of public instances.
 - Permanent links from the native page editor link picker (WYSIWYG and Markdown).
 - Optional experimental permanent URLs in the browser address bar.
+- Inline entity and current-page heading suggestions in the native WYSIWYG link dialog, with icons and paths.
 - No core modifications, database migrations or external dependencies.
 
 | Content | Example path |
@@ -30,7 +31,7 @@ BookStack with Theme System Modules support and an active theme. Designed agains
 Back up the active theme and database. See [Applying themes and hacks](https://www.bookstackapp.com/hacks/applying/). From the BookStack application directory, as the application user, install the module ZIP (not the automatically generated GitHub source archive):
 
 ```sh
-php artisan bookstack:install-module /path/to/bookstack-permalinks.zip
+php artisan bookstack:install-module https://github.com/avmaksimov/bookstack-permalinks/releases/latest/download/bookstack-permalinks.zip
 ```
 
 For LinuxServer.io Docker (adapt names and paths to your environment):
@@ -52,17 +53,18 @@ Defaults are shipped in `config.defaults.json`. Optionally create `config/bookst
 ```json
 {
   "usePermalinksInEditor": true,
-  "usePermalinksInAddressBar": true
+  "usePermalinksInAddressBar": true,
+  "enableInlineLinkSearch": true
 }
 ```
 
 The editor option is enabled by default; the experimental address bar option is disabled by default. Missing keys use the shipped defaults. Invalid values use defaults and log a warning. The module never writes the user configuration; replacing the module preserves it.
 
-The editor option changes only the URL returned by the native link picker in page edit/draft screens (including Ctrl+Shift+K and the browse action in the link dialog). Manually entered URLs and other selector operations are unchanged. The address bar option uses `history.replaceState` after load on entity show screens, preserves fragments and skips URLs with query parameters. It does not rewrite lists or navigation links.
+The editor option changes only the URL returned by the native link picker in page edit/draft screens (including Ctrl+Shift+K and the browse action in the link dialog). Other selector operations are unchanged. Inline search (enabled by default) extends the native WYSIWYG URL field using the same permission-aware search endpoint; the native browse button and manual URL entry remain available. Type two or more characters for entity results, or # for current-page headings. Arrow keys select a result, Enter chooses it, and Escape closes suggestions. If permanent links in the editor are disabled, inline search returns ordinary entity URLs. Set `enableInlineLinkSearch` to false to restore native heading suggestions. The address bar option uses `history.replaceState` after load on entity show screens, preserves fragments and skips URLs with query parameters. It does not rewrite lists or navigation links.
 
 ## Security and limitations
 
-The module registers authenticated web routes (including public guest access when enabled) and uses native visible-entity queries. Hidden, deleted and missing items return 404. New routes use non-cacheable temporary redirects to the current URL; the native page route is unchanged. The added link formats require the module to remain installed. Deleting, duplicating, converting or importing content into another instance may change IDs or types. BookStack 26.09.3 recognizes native page permalinks in its reference parser, but not the new shelf, book or chapter formats. These links resolve normally but will not appear in native backlink tracking. Copying content can retain references to original objects; do not assume links are remapped. The editor integration wraps the native selector's show method on page edit screens and depends on its current call signature. The address bar option is experimental: relative URLs and scripts that use the current URL may behave differently. Disable either option independently if needed. No existing links are rewritten.
+The module registers authenticated web routes (including public guest access when enabled) and uses native visible-entity queries. Hidden, deleted and missing items return 404. New routes use non-cacheable temporary redirects to the current URL; the native page route is unchanged. The added link formats require the module to remain installed. Deleting, duplicating, converting or importing content into another instance may change IDs or types. BookStack 26.09.3 recognizes native page permalinks in its reference parser, but not the new shelf, book or chapter formats. These links resolve normally but will not appear in native backlink tracking. Copying content can retain references to original objects; do not assume links are remapped. The editor integration wraps the native selector's show method on page edit screens and depends on its current call signature. The address bar option is experimental: relative URLs and scripts that use the current URL may behave differently. Disable the options independently if needed. Inline search depends on the native WYSIWYG dialog markup and selector response format. No existing links are rewritten.
 
 ## Related Modules
 
@@ -82,8 +84,10 @@ php tests/permalinks.php
 php tests/config.php
 node --check assets/permalinks.js
 node --check assets/editor.js
+node --check assets/inline-search.js
 python3 tests/browser.py
 python3 tests/editor-browser.py
+python3 tests/inline-browser.py
 python3 scripts/package.py
 ```
 

@@ -56,8 +56,10 @@ function initializeLinkPicker() {
         window.addEventListener('load', installLinkPicker, {once: true});
     }
 }
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initializeLinkPicker, {once: true});
-} else {
-    initializeLinkPicker();
+if (typeof usePermalinksInEditor === 'undefined' || usePermalinksInEditor) {
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initializeLinkPicker, {once: true});
+    } else {
+        initializeLinkPicker();
+    }
 }

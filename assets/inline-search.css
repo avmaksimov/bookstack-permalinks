@@ -1,0 +1,27 @@
+.editor-link-field-container .bspl-inline-results:not([hidden]) {
+    display: block;
+    max-height: 220px;
+    overflow-y: auto;
+    border: 1px solid currentColor;
+    border-color: color-mix(in srgb, currentColor 25%, transparent);
+    border-radius: 4px;
+    margin-top: 4px;
+    padding: 2px;
+}
+.bspl-inline-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 8px;
+    cursor: pointer;
+    border-radius: 3px;
+    min-width: 0;
+}
+.bspl-inline-item:hover, .bspl-inline-item[aria-selected="true"] {
+    background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.bspl-inline-item [data-bspl-icon] { flex: 0 0 22px; display: flex; }
+.bspl-inline-item svg { width: 22px; height: 22px; fill: currentColor; }
+.bspl-inline-content { display: grid; min-width: 0; gap: 2px; }
+.bspl-inline-name, .bspl-inline-path { overflow-wrap: anywhere; }
+.bspl-inline-path { opacity: .75; font-size: .85em; }
