@@ -12,7 +12,7 @@ Copy permanent links to BookStack shelves, books, chapters and pages using the l
 - Available to users who can view the item, including guests of public instances.
 - Permanent links from the native page editor link picker (WYSIWYG and Markdown).
 - Optional experimental permanent URLs in the browser address bar.
-- Inline entity and current-page heading suggestions in the native WYSIWYG link dialog, with icons and paths.
+- Inline entity search in the native Lexical and TinyMCE WYSIWYG link dialogs, with icons and paths.
 - No core modifications, database migrations or external dependencies.
 
 | Content | Example path |
@@ -60,7 +60,7 @@ Defaults are shipped in `config.defaults.json`. Optionally create `config/bookst
 
 The editor option is enabled by default; the experimental address bar option is disabled by default. Missing keys use the shipped defaults. Invalid values use defaults and log a warning. The module never writes the user configuration; replacing the module preserves it.
 
-The editor option changes only the URL returned by the native link picker in page edit/draft screens (including Ctrl+Shift+K and the browse action in the link dialog). Other selector operations are unchanged. Inline search (enabled by default) extends the native WYSIWYG URL field using the same permission-aware search endpoint; the native browse button and manual URL entry remain available. Type two or more characters for entity results, or # for current-page headings. Arrow keys select a result, Enter chooses it, and Escape closes suggestions. If permanent links in the editor are disabled, inline search returns ordinary entity URLs. Set `enableInlineLinkSearch` to false to restore native heading suggestions. The address bar option uses `history.replaceState` after load on entity show screens, preserves fragments and skips URLs with query parameters. It does not rewrite lists or navigation links.
+The editor option changes only the URL returned by the native link picker in page edit/draft screens (including Ctrl+Shift+K and the browse action in the link dialog). Other selector operations are unchanged. Inline search (enabled by default) extends the native WYSIWYG URL field using the same permission-aware search endpoint; the native browse button and manual URL entry remain available. Type two or more characters for entity results, or # for current-page headings in Lexical. TinyMCE retains its native anchor picker and URL suggestions outside entity searches. Arrow keys select a result, Enter chooses it, and Escape closes suggestions. If permanent links in the editor are disabled, inline search returns ordinary entity URLs. Set `enableInlineLinkSearch` to false to restore native heading suggestions. The address bar option uses `history.replaceState` after load on entity show screens, preserves fragments and skips URLs with query parameters. It does not rewrite lists or navigation links.
 
 ## Security and limitations
 
@@ -88,6 +88,7 @@ node --check assets/inline-search.js
 python3 tests/browser.py
 python3 tests/editor-browser.py
 python3 tests/inline-browser.py
+python3 tests/tinymce-browser.py
 python3 scripts/package.py
 ```
 

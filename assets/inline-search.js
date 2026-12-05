@@ -1,14 +1,15 @@
-// Extend only the Lexical link dialog. Keep native form submission and header selection.
+// Shared inline search for the native Lexical and TinyMCE link dialogs.
 const inlineMounted = new WeakSet();
 let inlineSequence = 0;
 
-function mountInlineSearch(input) {
+function mountInlineSearch(input, tinyDialog = null) {
     if (inlineMounted.has(input)) return;
-    const container = input.closest('.editor-link-field-container');
+    const container = input.closest(tinyDialog ? '.tox-form__group' : '.editor-link-field-container');
     const form = input.closest('form');
     const datalist = document.getElementById(input.getAttribute('list') || '');
     const template = document.getElementById('bspl-inline-icons');
-    if (!container || !form || !datalist || !template || !window.$http?.get) return;
+    if (!container || (!tinyDialog && (!form || !datalist)) || !template || !window.$http?.get) return;
+    if (tinyDialog) input.type = 'text'; // Allow ordinary search text, including spaces.
     inlineMounted.add(input);
     input.removeAttribute('list'); // Native datalist cannot display icons and paths.
     const list = document.createElement('div');
@@ -24,7 +25,11 @@ function mountInlineSearch(input) {
     input.setAttribute('aria-expanded', 'false');
     let generation = 0, timer, active = -1, items = [];
 
+    function suppressNative(active) {
+        if (tinyDialog) document.body.classList.toggle('bspl-tiny-search-active', active);
+    }
     function close() {
+        suppressNative(false);
         generation++;
         clearTimeout(timer);
         list.hidden = true;
@@ -46,6 +51,7 @@ function mountInlineSearch(input) {
         } else input.removeAttribute('aria-activedescendant');
     }
     function choose(item) {
+        const previousQuery = input.value;
         close();
         if (item.type === 'heading') {
             // Native LinkField maps this option key to its Lexical heading node,
@@ -55,6 +61,15 @@ function mountInlineSearch(input) {
             return;
         }
         const entity = usePermalinksInEditor ? permanentEntity(item) : item;
+        if (tinyDialog) {
+            const data = tinyDialog.getData();
+            const updates = {url: {value: entity.link, meta: {text: entity.name, title: entity.name}}};
+            // TinyMCE may auto-fill the display text with the typed URL/query.
+            if (typeof data.text === 'string' && (!data.text || (!tinyDialog.bsplInitialText && data.text === previousQuery))) updates.text = entity.name;
+            if (typeof data.title === 'string' && !data.title) updates.title = entity.name;
+            tinyDialog.setData(updates);
+            return;
+        }
         input.value = entity.link;
         input.dispatchEvent(new Event('change', {bubbles: true}));
         for (const name of ['text', 'title']) {
@@ -99,6 +114,7 @@ function mountInlineSearch(input) {
         input.setAttribute('aria-expanded', String(!!items.length));
     }
     function headings(term) {
+        if (!datalist) return []; // TinyMCE retains its own anchor picker.
         const filter = term.replace(/^#/, '').trim().toLocaleLowerCase();
         return [...datalist.options].filter(o => o.value && (o.label || o.textContent).toLocaleLowerCase().includes(filter))
             .slice(0, 10).map(o => ({type: 'heading', key: o.value, name: o.label || o.textContent, path: inlineMessages.current_heading}));
@@ -134,11 +150,12 @@ function mountInlineSearch(input) {
         close();
         const term = input.value.trim();
         // Native header selection temporarily sets a synthetic header key.
-        if ([...datalist.options].some(o => o.value === term)) return;
+        if (datalist && [...datalist.options].some(o => o.value === term)) return;
         if (isUrl(term)) return;
         const local = headings(term);
         show(local);
         if (term.startsWith('#') || term.length < 2) return;
+        suppressNative(true);
         const current = generation;
         timer = setTimeout(async () => {
             try {
@@ -157,19 +174,21 @@ function mountInlineSearch(input) {
     input.addEventListener('keydown', e => {
         if (e.isComposing) return;
         // Keep typing local; do not cancel the browser's normal space insertion.
-        if (e.key === ' ') { e.stopPropagation(); return; }
+        if (e.key === ' ') { e.stopImmediatePropagation(); return; }
         if (list.hidden || !items.length) return;
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-            e.preventDefault(); e.stopPropagation();
+            e.preventDefault(); e.stopImmediatePropagation();
             const direction = e.key === 'ArrowDown' ? 1 : -1;
             updateActive(active < 0 ? (direction > 0 ? 0 : items.length - 1) : (active + direction + items.length) % items.length);
         } else if (e.key === 'Enter' && active >= 0) {
-            e.preventDefault(); e.stopPropagation(); choose(items[active]);
+            e.preventDefault(); e.stopImmediatePropagation(); choose(items[active]);
         } else if (e.key === 'Escape') {
-            e.preventDefault(); e.stopPropagation(); close();
+            e.preventDefault(); e.stopImmediatePropagation(); close();
+            if (tinyDialog) suppressNative(true);
         }
-    });
-    search();
+    }, true);
+    if (document.activeElement === input) search();
+    return close;
 }
 
 // The native dialog is built on demand and focuses its first input on show.
@@ -180,3 +199,62 @@ document.addEventListener('focusin', event => {
         mountInlineSearch(input);
     }
 });
+
+// TinyMCE 6.8.x opens a structured dialog through its window manager.
+// Match the native link dialog's schema, never an image/media dialog.
+function installTinyLinkDialog(editor) {
+    const manager = editor?.windowManager;
+    if (!manager || typeof manager.open !== 'function' || manager.open.bsplInlineWrapped) return;
+    const original = manager.open;
+    function wrapped(spec, ...args) {
+        const isLink = spec?.title === 'Insert/Edit Link' && spec.body?.type === 'panel'
+            && spec.body.items?.some(item => item.name === 'url' && item.type === 'urlinput' && item.filetype === 'file');
+        if (!isLink) return original.call(this, spec, ...args);
+        const existing = new Set(document.querySelectorAll('.tox-dialog'));
+        let cleanup, closed = false;
+        const oldClose = spec.onClose;
+        const config = {...spec, onClose(...closeArgs) {
+            closed = true;
+            cleanup?.();
+            document.body.classList.remove('bspl-tiny-search-active');
+            return oldClose?.apply(this, closeArgs);
+        }};
+        const api = original.call(this, config, ...args);
+        if (!api || typeof api.getData !== 'function' || typeof api.setData !== 'function') return api;
+        const attach = () => {
+            if (closed) return true;
+            const dialogs = [...document.querySelectorAll('.tox-dialog')].filter(el => !existing.has(el));
+            const input = dialogs.length === 1 ? dialogs[0].querySelector('input.tox-textfield[type="url"]') : null;
+            if (!input) return false;
+            // Keep the native dialog API and do not modify any other editor forms.
+            cleanup = mountInlineSearch(input, {
+                getData: () => api.getData(),
+                setData: data => api.setData(data),
+                bsplInitialText: spec.initialData?.text || '',
+            });
+            return Boolean(cleanup);
+        };
+        if (!attach()) requestAnimationFrame(attach);
+        return api;
+    }
+    wrapped.bsplInlineWrapped = true;
+    manager.open = wrapped;
+}
+
+// BookStack exposes this public TinyMCE lifecycle event before initialization.
+document.addEventListener('editor-tinymce::setup', event => {
+    const editor = event.detail?.editor;
+    if (!editor) return;
+    installTinyLinkDialog(editor);
+    editor.on?.('init', () => installTinyLinkDialog(editor));
+});
+function attachExistingTinyEditor() {
+    const editor = window.tinymce?.get?.('html-editor');
+    if (editor) {
+        installTinyLinkDialog(editor);
+        editor.on?.('init', () => installTinyLinkDialog(editor));
+    }
+}
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', attachExistingTinyEditor, {once: true});
+} else attachExistingTinyEditor();

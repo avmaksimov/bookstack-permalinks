@@ -1,4 +1,5 @@
-.editor-link-field-container .bspl-inline-results:not([hidden]) {
+.editor-link-field-container .bspl-inline-results:not([hidden]),
+.tox-dialog .bspl-inline-results:not([hidden]) {
     display: block;
     max-height: 220px;
     overflow-y: auto;
@@ -25,3 +26,8 @@
 .bspl-inline-content { display: grid; min-width: 0; gap: 2px; }
 .bspl-inline-name, .bspl-inline-path { overflow-wrap: anywhere; }
 .bspl-inline-path { opacity: .75; font-size: .85em; }
+
+/* Suppress TinyMCE's URL history/anchor popup only during an entity query. */
+body.bspl-tiny-search-active .tox-dialog__popups { display: none !important; }
+.tox-dialog .bspl-inline-results { box-sizing: border-box; width: 100%; }
+.tox-dialog .bspl-inline-item { white-space: normal; }

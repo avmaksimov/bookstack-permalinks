@@ -49,6 +49,7 @@ jobs:
           "$PYTHON" tests/browser.py
           "$PYTHON" tests/editor-browser.py
           "$PYTHON" tests/inline-browser.py
+          "$PYTHON" tests/tinymce-browser.py
 
       - name: Build and verify installation archive
         run: |

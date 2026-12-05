@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1
+
+- Fix inline link search in the legacy TinyMCE WYSIWYG editor using its native link dialog.
+- Allow multi-word queries and show entity icons and paths below the URL field.
+- Preserve the native browse button, anchor picker and manual URL entry.
+
 ## 1.2.0
 
 - Add inline knowledge base search to the native WYSIWYG link dialog, with entity icons and paths.
