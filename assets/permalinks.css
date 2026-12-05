@@ -16,17 +16,22 @@
     align-self: start;
     justify-self: end;
     box-sizing: border-box;
-    width: 32px;
-    height: 32px;
+    width: 34px;
+    height: 34px;
     margin: 0;
-    padding: 6px;
+    padding: 5px;
     border: 0;
-    border-radius: 4px;
+    border-radius: 50%;
     background: transparent;
+    background: color-mix(in srgb, currentColor 12%, transparent);
     cursor: pointer;
+    transition: background-color 120ms ease;
 }
-.bspl-row > .bspl-copy:hover {
-    background: color-mix(in srgb, currentColor 10%, transparent);
+.bspl-row > .bspl-copy:not([hidden]):hover {
+    background: color-mix(in srgb, currentColor 24%, transparent);
+}
+.bspl-row > .bspl-copy:not([hidden]):active {
+    background: color-mix(in srgb, currentColor 32%, transparent);
 }
 .bspl-row > .bspl-copy:focus-visible {
     outline: 2px solid currentColor;
@@ -34,8 +39,15 @@
 }
 .bspl-row > .bspl-copy svg {
     display: block;
-    width: 20px;
-    height: 20px;
+    flex: none;
+    width: 24px;
+    height: 24px;
     margin: 0;
     fill: currentColor;
+    transform: rotate(-35deg);
+}
+@media (prefers-reduced-motion: reduce) {
+    .bspl-row > .bspl-copy:not([hidden]) {
+        transition: none;
+    }
 }
