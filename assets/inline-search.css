@@ -1,14 +1,25 @@
-.editor-link-field-container .bspl-inline-results:not([hidden]),
-.tox-dialog .bspl-inline-results:not([hidden]) {
-    display: block;
-    max-height: 220px;
-    overflow-y: auto;
+/* Reserve the full result height from opening to closing the link dialog.
+   On short screens use a smaller fixed height, independent of result count. */
+.bspl-inline-panel {
+    box-sizing: border-box;
+    height: min(220px, 35vh);
+    width: 100%;
+    min-width: 0;
     border: 1px solid currentColor;
     border-color: color-mix(in srgb, currentColor 25%, transparent);
     border-radius: 4px;
     margin-top: 4px;
+    overflow: hidden;
     padding: 2px;
 }
+.bspl-inline-panel .bspl-inline-results:not([hidden]) {
+    display: block;
+    height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.bspl-inline-panel [hidden] { display: none !important; }
+.bspl-inline-status { padding: 8px; opacity: .75; font-size: .9em; }
 .bspl-inline-item {
     display: flex;
     align-items: center;

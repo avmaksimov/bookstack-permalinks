@@ -1,6 +1,22 @@
 // Shared inline search for the native Lexical and TinyMCE link dialogs.
 const inlineMounted = new WeakSet();
 let inlineSequence = 0;
+const tinySearchInputs = new WeakSet();
+
+// TinyMCE's delegated keyboard handler can consume Space before the input's
+// own listener runs. Intercept only unmodified Space on a mounted URL field,
+// at window capture, and insert a literal character into the current selection.
+window.addEventListener('keydown', event => {
+    const input = event.target;
+    if (!tinySearchInputs.has(input) || event.key !== ' ' || event.isComposing
+        || event.ctrlKey || event.altKey || event.metaKey || input.disabled || input.readOnly) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? start;
+    input.setRangeText(' ', start, end, 'end');
+    input.dispatchEvent(new InputEvent('input', {bubbles: true, inputType: 'insertText', data: ' '}));
+}, true);
 
 function mountInlineSearch(input, tinyDialog = null) {
     if (inlineMounted.has(input)) return;
@@ -9,7 +25,10 @@ function mountInlineSearch(input, tinyDialog = null) {
     const datalist = document.getElementById(input.getAttribute('list') || '');
     const template = document.getElementById('bspl-inline-icons');
     if (!container || (!tinyDialog && (!form || !datalist)) || !template || !window.$http?.get) return;
-    if (tinyDialog) input.type = 'text'; // Allow ordinary search text, including spaces.
+    if (tinyDialog) {
+        input.type = 'text'; // Allow ordinary search text, including spaces.
+        tinySearchInputs.add(input);
+    }
     inlineMounted.add(input);
     input.removeAttribute('list'); // Native datalist cannot display icons and paths.
     const list = document.createElement('div');
@@ -18,7 +37,18 @@ function mountInlineSearch(input, tinyDialog = null) {
     list.setAttribute('role', 'listbox');
     list.setAttribute('aria-label', inlineMessages.search_results);
     list.hidden = true;
-    container.append(list);
+    const panel = document.createElement('div');
+    panel.className = 'bspl-inline-panel';
+    const status = document.createElement('div');
+    status.className = 'bspl-inline-status';
+    status.setAttribute('role', 'status');
+    panel.append(status, list);
+    container.append(panel);
+    function setStatus(message) {
+        status.textContent = message;
+        status.hidden = !message;
+    }
+    setStatus(inlineMessages.search_hint);
     input.setAttribute('role', 'combobox');
     input.setAttribute('aria-autocomplete', 'list');
     input.setAttribute('aria-controls', list.id);
@@ -34,6 +64,7 @@ function mountInlineSearch(input, tinyDialog = null) {
         clearTimeout(timer);
         list.hidden = true;
         list.replaceChildren();
+        setStatus(inlineMessages.search_hint);
         items = [];
         active = -1;
         input.setAttribute('aria-expanded', 'false');
@@ -47,7 +78,11 @@ function mountInlineSearch(input, tinyDialog = null) {
         if (active >= 0) {
             const node = list.children[active];
             input.setAttribute('aria-activedescendant', node.id);
-            node.scrollIntoView({block: 'nearest'});
+            // Scroll only the result list, never the surrounding modal/page.
+            const itemRect = node.getBoundingClientRect();
+            const listRect = list.getBoundingClientRect();
+            if (itemRect.top < listRect.top) list.scrollTop -= listRect.top - itemRect.top;
+            else if (itemRect.bottom > listRect.bottom) list.scrollTop += itemRect.bottom - listRect.bottom;
         } else input.removeAttribute('aria-activedescendant');
     }
     function choose(item) {
@@ -80,7 +115,7 @@ function mountInlineSearch(input, tinyDialog = null) {
             }
         }
     }
-    function show(results) {
+    function show(results, emptyMessage = inlineMessages.search_hint) {
         list.replaceChildren();
         items = results;
         active = -1;
@@ -111,6 +146,8 @@ function mountInlineSearch(input, tinyDialog = null) {
             list.append(row);
         }
         list.hidden = !items.length;
+        list.scrollTop = 0;
+        setStatus(items.length ? '' : emptyMessage);
         input.setAttribute('aria-expanded', String(!!items.length));
     }
     function headings(term) {
@@ -153,9 +190,10 @@ function mountInlineSearch(input, tinyDialog = null) {
         if (datalist && [...datalist.options].some(o => o.value === term)) return;
         if (isUrl(term)) return;
         const local = headings(term);
-        show(local);
+        show(local, term.startsWith('#') && datalist ? inlineMessages.search_empty : inlineMessages.search_hint);
         if (term.startsWith('#') || term.length < 2) return;
         suppressNative(true);
+        if (!local.length) setStatus(inlineMessages.search_loading);
         const current = generation;
         timer = setTimeout(async () => {
             try {
@@ -163,8 +201,12 @@ function mountInlineSearch(input, tinyDialog = null) {
                     types: 'page,book,chapter,bookshelf', permission: 'view', term,
                 });
                 if (current !== generation || !input.isConnected || document.activeElement !== input || input.value.trim() !== term) return;
-                show([...local, ...parseResults(response.data)]);
-            } catch { /* Native URL entry and the browse button remain available. */ }
+                show([...local, ...parseResults(response.data)], inlineMessages.search_empty);
+            } catch {
+                if (current === generation && input.isConnected && document.activeElement === input) {
+                    show(local, inlineMessages.search_error);
+                }
+            }
         }, 250);
     }
     input.addEventListener('input', search);

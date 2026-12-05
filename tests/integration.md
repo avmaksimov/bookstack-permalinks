@@ -17,3 +17,5 @@ Test against the deployed BookStack version before release. Do not create test u
 11. In both native WYSIWYG link dialogs (Lexical and legacy TinyMCE), type a multi-word search (including Cyrillic text) and check all four entity types, icons and paths, keyboard navigation and mouse selection, external URLs, current-page headings (including generated anchors), the native browse button, and the saved link after reopening the page. Check restricted users, dark mode and a narrow viewport. Toggle `enableInlineLinkSearch` and `usePermalinksInEditor` independently; verify the user configuration survives replacement.
 
 12. In TinyMCE, test typing spaces, selecting an entity, saving the page, opening a second link dialog, using the native anchor picker and browsing for links. Confirm the image/media dialogs are unaffected.
+
+13. In both WYSIWYG dialogs, compare the dialog position and result panel height before typing, while loading, with one/many/zero results and after clearing the URL field. Test Space inside and at the end of multi-word TinyMCE queries, including replacement of selected text. Check that the result list scrolls without moving the surrounding dialog.

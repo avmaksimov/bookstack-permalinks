@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.2
+
+- Fix Space key handling in the TinyMCE URL field before native delegated keyboard handlers.
+- Reserve a fixed-height search results panel to prevent the link dialog from jumping.
+- Show search status messages and keep keyboard scrolling inside the results panel.
+
 ## 1.2.1
 
 - Fix inline link search in the legacy TinyMCE WYSIWYG editor using its native link dialog.
