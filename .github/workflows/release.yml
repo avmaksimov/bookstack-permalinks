@@ -1,0 +1,67 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      MODULE_ARCHIVE: bookstack-permalinks.zip
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Validate tag and changelog
+        run: python3 scripts/release.py "$GITHUB_REF_NAME" "$MODULE_ARCHIVE" --check-only
+
+      - name: Install PHP and browser test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y php-cli python3-venv
+          python3 -m venv "$RUNNER_TEMP/bookstack-tests"
+          "$RUNNER_TEMP/bookstack-tests/bin/python" -m pip install 'playwright==1.57.0'
+          "$RUNNER_TEMP/bookstack-tests/bin/python" -m playwright install --with-deps chromium
+
+      - name: Check PHP syntax and run standalone tests
+        run: |
+          php -l functions.php
+          find src lang tests -type f -name '*.php' -print0 | xargs -0 -r -n 1 php -l
+          php tests/permalinks.php
+          php tests/config.php
+      - name: Run JavaScript and Chromium fixture tests
+        run: |
+          find assets -type f -name '*.js' -print0 | xargs -0 -r -n 1 node --check
+          PYTHON="$RUNNER_TEMP/bookstack-tests/bin/python"
+          export CHROMIUM="$("$PYTHON" -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          "$PYTHON" tests/browser.py
+          "$PYTHON" tests/editor-browser.py
+
+      - name: Build and verify installation archive
+        run: |
+          python3 scripts/release.py "$GITHUB_REF_NAME" "$MODULE_ARCHIVE"
+          cd dist
+          sha256sum --check "$MODULE_ARCHIVE.sha256"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "dist/$MODULE_ARCHIVE" \
+            "dist/$MODULE_ARCHIVE.sha256" \
+            --verify-tag \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file dist/release-notes.md
