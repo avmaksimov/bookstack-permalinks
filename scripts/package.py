@@ -4,7 +4,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 base = Path(__file__).resolve().parent.parent
 out = base / 'dist' / 'bookstack-permalinks.zip'
 out.parent.mkdir(exist_ok=True)
-paths = [base / name for name in ('functions.php', 'bookstack-module.json', 'LICENSE', 'README.md', 'README.ru.md')]
+paths = [base / name for name in ('functions.php', 'bookstack-module.json', 'config.defaults.json', 'LICENSE', 'README.md', 'README.ru.md')]
 for directory in ('assets', 'src', 'views', 'lang'):
     paths += [p for p in (base / directory).rglob('*') if p.is_file()]
 with ZipFile(out, 'w', compression=ZIP_DEFLATED) as z:

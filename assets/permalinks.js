@@ -28,6 +28,22 @@ async function copy(text) {
     return legacyCopy(text);
 }
 
+// Do not change query-bearing URLs: the native redirect does not preserve queries.
+// Keep anchors and history state; do not make an extra HTTP request.
+function updateAddressBar(button) {
+    if (button.dataset.bsplAddressBar !== 'true' || location.search) return;
+    try {
+        const target = new URL(button.dataset.bsplUrl);
+        if (target.origin !== location.origin || target.search || target.hash) return;
+        target.hash = location.hash;
+        if (target.href !== location.href) {
+            history.replaceState(history.state, '', target.href);
+        }
+    } catch (error) {
+        console.warn('BookStack Permalinks: address bar not changed', error);
+    }
+}
+
 function mount() {
     for (const button of document.querySelectorAll('.bspl-copy[data-bspl-url]')) {
         if (button.closest('.bspl-row')) continue;
@@ -41,6 +57,12 @@ function mount() {
         nav.before(row);
         row.append(nav, button);
         button.hidden = false;
+        // Let BookStack initialize against its canonical URL first.
+        if (document.readyState === 'complete') {
+            updateAddressBar(button);
+        } else {
+            window.addEventListener('load', () => updateAddressBar(button), {once: true});
+        }
         button.addEventListener('click', async () => {
             if (await copy(button.dataset.bsplUrl)) {
                 window.$events?.success?.(button.dataset.bsplCopied);

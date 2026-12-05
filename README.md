@@ -10,7 +10,9 @@ Copy permanent links to BookStack shelves, books, chapters and pages using the l
 - Native page permalinks; additional ID-based links for shelves, books and chapters.
 - English and Russian, with English fallback; native light and dark styling.
 - Available to users who can view the item, including guests of public instances.
-- No settings, core modifications, database migrations or external dependencies.
+- Permanent links from the native page editor link picker (WYSIWYG and Markdown).
+- Optional experimental permanent URLs in the browser address bar.
+- No core modifications, database migrations or external dependencies.
 
 | Content | Example path |
 | --- | --- |
@@ -43,9 +45,24 @@ Choose **Replace existing module** when updating. If necessary, clear compiled v
 
 Open a shelf, book, chapter or published page and click the link icon at the right of the breadcrumb navigation. Paste the copied link into a message, task or document. Access is still controlled by BookStack. On clipboard failure, a manual copy prompt is provided.
 
+## Configuration
+
+Defaults are shipped in `config.defaults.json`. Optionally create `config/bookstack-permalinks.json` in the active theme directory (e.g. `themes/custom/config/bookstack-permalinks.json`, **outside** `modules/`):
+
+```json
+{
+  "usePermalinksInEditor": true,
+  "usePermalinksInAddressBar": true
+}
+```
+
+The editor option is enabled by default; the experimental address bar option is disabled by default. Missing keys use the shipped defaults. Invalid values use defaults and log a warning. The module never writes the user configuration; replacing the module preserves it.
+
+The editor option changes only the URL returned by the native link picker in page edit/draft screens (including Ctrl+Shift+K and the browse action in the link dialog). Manually entered URLs and other selector operations are unchanged. The address bar option uses `history.replaceState` after load on entity show screens, preserves fragments and skips URLs with query parameters. It does not rewrite lists or navigation links.
+
 ## Security and limitations
 
-The module registers authenticated web routes (including public guest access when enabled) and uses native visible-entity queries. Hidden, deleted and missing items return 404. New routes use non-cacheable temporary redirects to the current URL; the native page route is unchanged. The added link formats require the module to remain installed. Deleting, duplicating, converting or importing content into another instance may change IDs or types. The module does not change the editor's link picker or BookStack's internal reference tracking. It does not rewrite existing links or guarantee that other modules recognize the new link formats.
+The module registers authenticated web routes (including public guest access when enabled) and uses native visible-entity queries. Hidden, deleted and missing items return 404. New routes use non-cacheable temporary redirects to the current URL; the native page route is unchanged. The added link formats require the module to remain installed. Deleting, duplicating, converting or importing content into another instance may change IDs or types. BookStack 26.09.3 recognizes native page permalinks in its reference parser, but not the new shelf, book or chapter formats. These links resolve normally but will not appear in native backlink tracking. Copying content can retain references to original objects; do not assume links are remapped. The editor integration wraps the native selector's show method on page edit screens and depends on its current call signature. The address bar option is experimental: relative URLs and scripts that use the current URL may behave differently. Disable either option independently if needed. No existing links are rewritten.
 
 ## Related Modules
 
@@ -56,14 +73,17 @@ These modules can be used independently.
 
 ## Uninstall
 
-Move `bookstack-permalinks` out of the active theme's `modules/` directory, then run `php artisan view:clear` if needed. Module-provided links stop resolving; native page permalinks remain available. No database changes or module-specific settings need to be removed.
+Move `bookstack-permalinks` out of the active theme's `modules/` directory, then run `php artisan view:clear` if needed. Module-provided links stop resolving; native page permalinks remain available. No database changes need to be removed. The optional theme configuration remains for future installation.
 
 ## Development
 
 ```sh
 php tests/permalinks.php
+php tests/config.php
 node --check assets/permalinks.js
+node --check assets/editor.js
 python3 tests/browser.py
+python3 tests/editor-browser.py
 python3 scripts/package.py
 ```
 
