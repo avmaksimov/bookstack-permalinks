@@ -11,9 +11,11 @@ Copy permanent links to BookStack shelves, books, chapters and pages using the l
 - English and Russian, with English fallback; native light and dark styling.
 - Available to users who can view the item, including guests of public instances.
 - Permanent links from the native page editor link picker (WYSIWYG and Markdown).
-- Optional experimental permanent URLs in the browser address bar.
-- Inline entity search in the native Lexical and TinyMCE WYSIWYG link dialogs, with icons and paths.
+- Permanent URLs in the browser address bar (experimental; enabled by default).
+- Inline entity and URL search in the native Lexical and TinyMCE WYSIWYG link dialogs, with icons, paths, persistent selection and a clear URL button.
 - No core modifications, database migrations or external dependencies.
+
+All three configurable features are enabled out of the box. No additional configuration is required.
 
 | Content | Example path |
 | --- | --- |
@@ -24,7 +26,7 @@ Copy permanent links to BookStack shelves, books, chapters and pages using the l
 
 ## Requirements
 
-BookStack with Theme System Modules support and an active theme. Designed against the BookStack 26.09.3 source. Verify on a test instance before deploying to production.
+BookStack with Theme System Modules support and an active theme. Developed against BookStack 26.09.3 and reviewed against the BookStack 26.12 source, including the native TinyMCE link dialog. Browser fixtures and configuration tests cover the module changes; verify on a running test instance before deploying to production.
 
 ## Install or update
 
@@ -48,7 +50,7 @@ Open a shelf, book, chapter or published page and click the link icon at the rig
 
 ## Configuration
 
-Defaults are shipped in `config.defaults.json`. Optionally create `config/bookstack-permalinks.json` in the active theme directory (e.g. `themes/custom/config/bookstack-permalinks.json`, **outside** `modules/`):
+No additional configuration is required after installation. All three options in `config.defaults.json` are enabled by default:
 
 ```json
 {
@@ -58,13 +60,21 @@ Defaults are shipped in `config.defaults.json`. Optionally create `config/bookst
 }
 ```
 
-The editor option is enabled by default; the experimental address bar option is disabled by default. Missing keys use the shipped defaults. Invalid values use defaults and log a warning. The module never writes the user configuration; replacing the module preserves it.
+To override the defaults, create or edit `config/bookstack-permalinks.json` in the active theme directory (e.g. `themes/custom/config/bookstack-permalinks.json`, **outside** `modules/`). For example, to disable address bar rewriting:
 
-The editor option changes only the URL returned by the native link picker in page edit/draft screens (including Ctrl+Shift+K and the browse action in the link dialog). Other selector operations are unchanged. Inline search (enabled by default) extends the native WYSIWYG URL field using the same permission-aware search endpoint; the native browse button and manual URL entry remain available. Type two or more characters for entity results, or # for current-page headings in Lexical. TinyMCE retains its native anchor picker and URL suggestions outside entity searches. The results panel reserves its full height while the link dialog is open, including during loading or when no results are found. Arrow keys select a result, Enter chooses it, and Escape clears suggestions. If permanent links in the editor are disabled, inline search returns ordinary entity URLs. Set `enableInlineLinkSearch` to false to restore native heading suggestions. The address bar option uses `history.replaceState` after load on entity show screens, preserves fragments and skips URLs with query parameters. It does not rewrite lists or navigation links.
+```json
+{
+  "usePermalinksInAddressBar": false
+}
+```
+
+Missing keys use the shipped defaults. Invalid values use defaults and log a warning. The module never writes the user configuration; replacing the module preserves it. From version 1.2.6, address bar rewriting is enabled by default, including on existing installations where the option was not explicitly set. An explicitly configured `false` remains `false` after updating.
+
+The editor option changes the URL returned by the native link picker in page edit/draft screens (including Ctrl+Shift+K and the browse action in the link dialog). Other selector operations are unchanged. Inline search extends the native WYSIWYG URL field using the same permission-aware search endpoint; the native browse button and manual URL entry remain available. Type two or more characters for entity results, paste an ordinary or permanent URL from the same instance to find its entity, or type # for current-page headings in Lexical. URL fragments are preserved when selecting a resolved entity. The results panel reserves its full height, including during loading or when no results are found. Selecting an item retains the list and highlights the selected item. Use the clear button to reset the URL and search without changing the display text or title. Arrow keys select a result, Enter chooses it, and Escape clears suggestions. TinyMCE retains its native anchor picker and URL suggestions outside entity searches; native URL changes without DOM input events also enter the module's search flow. When a native suggestion resolves to a visible entity, the module selects it and fills the link fields using the same rules as inline selection. If permanent links in the editor are disabled, inline search returns ordinary entity URLs. Set `enableInlineLinkSearch` to false to restore native heading suggestions. The address bar option uses `history.replaceState` after load on entity show screens, preserves fragments and skips URLs with query parameters. It does not rewrite lists or navigation links.
 
 ## Security and limitations
 
-The module registers authenticated web routes (including public guest access when enabled) and uses native visible-entity queries. Hidden, deleted and missing items return 404. New routes use non-cacheable temporary redirects to the current URL; the native page route is unchanged. The added link formats require the module to remain installed. Deleting, duplicating, converting or importing content into another instance may change IDs or types. BookStack 26.09.3 recognizes native page permalinks in its reference parser, but not the new shelf, book or chapter formats. These links resolve normally but will not appear in native backlink tracking. Copying content can retain references to original objects; do not assume links are remapped. The editor integration wraps the native selector's show method on page edit screens and depends on its current call signature. The address bar option is experimental: relative URLs and scripts that use the current URL may behave differently. Disable the options independently if needed. Inline search depends on the native WYSIWYG dialog markup and selector response format. No existing links are rewritten.
+The module registers authenticated web routes (including public guest access when enabled) and uses native visible-entity queries. Hidden, deleted and missing items return 404 on permalink redirects. The URL lookup accepts only supported same-instance entity paths and resolves visible entities, without fetching arbitrary URLs. Lookup by obsolete slugs is not supported. New permalink routes use non-cacheable temporary redirects to the current URL; the native page route is unchanged. The added link formats require the module to remain installed. Deleting, duplicating, converting or importing content into another instance may change IDs or types. BookStack 26.09.3 recognizes native page permalinks in its reference parser, but not the new shelf, book or chapter formats. These links resolve normally but will not appear in native backlink tracking. Copying content can retain references to original objects; do not assume links are remapped. The editor integration wraps the native selector's show method on page edit screens and depends on its current call signature. The address bar option is experimental: relative URLs and scripts that use the current URL may behave differently. Disable the options independently if needed. Inline search depends on the native WYSIWYG dialog markup and selector response format. No existing links are rewritten.
 
 ## Related Modules
 

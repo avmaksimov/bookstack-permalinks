@@ -280,7 +280,7 @@ function mountInlineSearch(input, tinyDialog = null) {
         }
         return results.slice(0, 20);
     }
-    function search() {
+    function search(selectOnResolve = false) {
         syncClear();
         if (applying || (headingPending && (input.value === lastValue || input.value.startsWith('#')))) return;
         headingPending = false;
@@ -308,7 +308,11 @@ function mountInlineSearch(input, tinyDialog = null) {
                     if (!validEntity(entity)) { show([], inlineMessages.search_empty); return; }
                     const url = new URL(entity.link);
                     url.hash = localUrl.hash;
-                    show([{...entity, link: url.href, path: inlineMessages[entity.type]}], inlineMessages.search_empty, true);
+                    const item = {...entity, link: url.href, path: inlineMessages[entity.type]};
+                    show([item], inlineMessages.search_empty, true);
+                    // A native TinyMCE selection may not emit a DOM input event.
+                    // Treat that explicit choice just like a click in our list.
+                    if (selectOnResolve === true) choose(item);
                 } catch { if (stillCurrent()) show([], inlineMessages.search_error); }
             }, 250);
             return;
@@ -376,12 +380,20 @@ function mountInlineSearch(input, tinyDialog = null) {
     }, true);
     syncClear();
     if (document.activeElement === input) search();
-    return () => {
+    function nativeUrlChanged() {
+        if (applying) return;
+        // Run after the native callback and any DOM input/change listeners.
+        // search() deduplicates values already handled by those listeners.
+        queueMicrotask(() => {
+            if (input.isConnected && !applying) search(true);
+        });
+    }
+    return {nativeUrlChanged, cleanup: () => {
         close();
         suppressNative(false);
         observer?.disconnect();
         if (tinyDialog) tinySearchInputs.delete(input);
-    };
+    }};
 }
 
 // The native dialog is built on demand and focuses its first input on show.
@@ -402,11 +414,17 @@ function installTinyLinkDialog(editor) {
             && spec.body.items?.some(item => item.name === 'url' && item.type === 'urlinput' && item.filetype === 'file');
         if (!isLink) return original.call(this, spec, ...args);
         const existing = new Set(document.querySelectorAll('.tox-dialog'));
-        let cleanup, closed = false;
+        let mounted, closed = false;
         const oldClose = spec.onClose;
-        const config = {...spec, onClose(...closeArgs) {
+        const oldChange = spec.onChange;
+        const config = {...spec, onChange(api, details) {
+            // Preserve all native link-dialog behavior, including anchors and text.
+            const result = oldChange?.call(this, api, details);
+            if (!closed && details?.name === 'url') mounted?.nativeUrlChanged();
+            return result;
+        }, onClose(...closeArgs) {
             closed = true;
-            cleanup?.();
+            mounted?.cleanup();
             document.body.classList.remove('bspl-tiny-search-active');
             return oldClose?.apply(this, closeArgs);
         }};
@@ -417,12 +435,12 @@ function installTinyLinkDialog(editor) {
             const dialogs = [...document.querySelectorAll('.tox-dialog')].filter(el => !existing.has(el));
             const input = dialogs.length === 1 ? dialogs[0].querySelector('input.tox-textfield[type="url"]') : null;
             if (!input) return false;
-            cleanup = mountInlineSearch(input, {
+            mounted = mountInlineSearch(input, {
                 getData: () => api.getData(),
                 setData: data => api.setData(data),
                 bsplInitialText: spec.initialData?.text || '',
             });
-            return Boolean(cleanup);
+            return Boolean(mounted);
         };
         if (!attach()) requestAnimationFrame(attach);
         return api;

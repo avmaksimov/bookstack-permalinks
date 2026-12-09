@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.2.6
+
+- Enable all three configuration options by default, including permanent URLs in the browser address bar. Preserve explicit theme configuration overrides.
+- Handle native TinyMCE URL changes through the dialog's existing `onChange` callback, including selections that do not emit DOM input events. Reuse the inline URL lookup and selection logic without duplicate requests.
+- Preserve the original TinyMCE callback, custom display text, titles and external URLs.
+- Review compatibility with the BookStack 26.12 source and update both READMEs.
+- Extend configuration and browser fixture regression tests. Live BookStack validation is required before release.
+
+## 1.2.5
+
+- Add a clear URL button to both native WYSIWYG link dialogs without resetting the display text or title.
+- Remove the redundant selected-link preview and suppress overlapping TinyMCE suggestions for empty and short entity queries.
+
+## 1.2.4
+
+- Stabilize the inline search layout in both editors and keep the result panel aligned with the URL input.
+- Retain the result list and selection after choosing an entity.
+- Add permission-aware lookup of ordinary and permanent BookStack URLs, preserving fragments.
+- Update automatically filled text and title when selecting a different entity while preserving custom values.
+
 ## 1.2.3
 
 - Prevent TinyMCE URL normalization from removing spaces between search words.
