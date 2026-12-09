@@ -43,29 +43,42 @@
     overflow: hidden;
     padding: 2px;
 }
-:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-preview {
+/* Keep the clear button inside the URL field without changing native markup. */
+:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-host,
+.editor-link-field-container.bspl-inline-host {
+    position: relative;
+}
+:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-host .bspl-inline-url,
+.editor-link-field-container.bspl-inline-host .bspl-inline-url {
+    padding-right: 34px;
+}
+:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-clear {
+    position: absolute;
     box-sizing: border-box;
-    display: block;
-    width: var(--bspl-field-width, 100%);
-    max-width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    left: var(--bspl-clear-left, 0px);
+    top: var(--bspl-clear-top, 0px);
+    width: var(--bspl-clear-size, 26px);
+    height: var(--bspl-clear-size, 26px);
     min-width: 0;
-    height: 24px;
-    min-height: 24px;
-    max-height: 24px;
-    line-height: 24px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: .85em;
+    min-height: 0;
+    padding: 0;
     margin: 0;
-    padding: 0 2px;
-}
-:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-preview a {
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
     color: inherit;
-    text-decoration: underline;
-    font-size: inherit;
-    line-height: inherit;
+    font-size: 20px;
+    font-weight: normal;
+    line-height: 1;
+    cursor: pointer;
+    z-index: 1;
 }
+:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-clear[hidden] { display: none !important; }
+:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-clear:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-clear:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 :is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-panel .bspl-inline-results:not([hidden]) {
     display: block;
     box-sizing: border-box;

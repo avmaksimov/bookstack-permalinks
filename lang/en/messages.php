@@ -4,6 +4,7 @@ return [
     'copied' => 'Permanent link copied to clipboard.',
     'failed' => 'Could not copy the permanent link.',
     'search_results' => 'Link search results',
+    'clear_url' => 'Clear URL',
     'search_hint' => 'Type at least two characters to search.',
     'search_loading' => 'Searching…',
     'search_empty' => 'No matching results.',

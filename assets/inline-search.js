@@ -75,45 +75,39 @@ function mountInlineSearch(input, tinyDialog = null) {
     status.className = 'bspl-inline-status';
     status.setAttribute('role', 'status');
     panel.append(status, list);
-    const preview = document.createElement('div');
-    preview.className = 'bspl-inline-preview';
-    preview.setAttribute('aria-live', 'polite');
-    container.append(panel, preview);
+    container.append(panel);
+    const clearButton = document.createElement('button');
+    clearButton.type = 'button';
+    clearButton.className = 'bspl-inline-clear';
+    clearButton.textContent = '×';
+    clearButton.title = inlineMessages.clear_url || 'Clear URL';
+    clearButton.setAttribute('aria-label', clearButton.title);
+    clearButton.hidden = true;
+    container.append(clearButton);
 
-    // Match the actual URL field width, including TinyMCE's separate browse button.
+    // Overlay the control without reparenting the editor's native URL input.
     function measure() {
         if (!input.isConnected) return;
-        const width = input.getBoundingClientRect().width;
-        if (width > 0) {
-            const value = `${width}px`;
-            if (container.style.getPropertyValue('--bspl-field-width') !== value) {
-                container.style.setProperty('--bspl-field-width', value);
-            }
-        }
+        const field = input.getBoundingClientRect();
+        const host = container.getBoundingClientRect();
+        if (field.width <= 0 || field.height <= 0) return;
+        if (tinyDialog) container.style.setProperty('--bspl-field-width', `${field.width}px`);
+        const size = Math.min(26, Math.max(1, field.height - 4));
+        clearButton.style.setProperty('--bspl-clear-size', `${size}px`);
+        clearButton.style.setProperty('--bspl-clear-left', `${field.right - host.left - container.clientLeft + container.scrollLeft - size - 3}px`);
+        clearButton.style.setProperty('--bspl-clear-top', `${field.top - host.top - container.clientTop + container.scrollTop + (field.height - size) / 2}px`);
     }
-    const observer = tinyDialog && typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    function syncClear() {
+        clearButton.hidden = !input.value || input.disabled || input.readOnly;
+        if (!clearButton.hidden) measure();
+    }
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
     observer?.observe(input);
-    if (tinyDialog) requestAnimationFrame(measure);
+    observer?.observe(container);
+    requestAnimationFrame(measure);
     function setStatus(message) {
         status.textContent = message;
         status.hidden = !message;
-    }
-    function setPreview(link = '') {
-        preview.replaceChildren();
-        preview.removeAttribute('title');
-        if (!link) return;
-        preview.title = link;
-        if (/^https?:\/\//i.test(link)) {
-            const anchor = document.createElement('a');
-            anchor.href = link;
-            anchor.target = '_blank';
-            anchor.rel = 'noopener noreferrer';
-            anchor.textContent = link;
-            anchor.title = link;
-            preview.append(anchor);
-        } else {
-            preview.textContent = link;
-        }
     }
     setStatus(inlineMessages.search_hint);
     input.setAttribute('role', 'combobox');
@@ -132,13 +126,10 @@ function mountInlineSearch(input, tinyDialog = null) {
         clearTimeout(timer);
     }
     function close() {
-        suppressNative(false);
         cancelPending();
         list.hidden = true;
         list.replaceChildren();
         setStatus(inlineMessages.search_hint);
-        setPreview();
-        preview.removeAttribute('title');
         items = [];
         active = selected = -1;
         input.setAttribute('aria-expanded', 'false');
@@ -184,7 +175,7 @@ function mountInlineSearch(input, tinyDialog = null) {
                 if (generation !== current || !input.isConnected) return;
                 if (input.value.startsWith('#')) {
                     lastValue = input.value;
-                    setPreview(lastValue);
+                    syncClear();
                     headingPending = false;
                 } else if (attempt < 20) requestAnimationFrame(() => sync(attempt + 1));
                 else headingPending = false;
@@ -217,7 +208,7 @@ function mountInlineSearch(input, tinyDialog = null) {
                 }
             }
             lastValue = input.value;
-            setPreview(link);
+            syncClear();
         } finally { applying = false; }
     }
     function show(results, emptyMessage = inlineMessages.search_hint, preselect = false) {
@@ -257,7 +248,6 @@ function mountInlineSearch(input, tinyDialog = null) {
         if (preselect && items.length) {
             selected = 0;
             updateActive(0);
-            setPreview(chosenLink(items[0]));
         }
     }
     function headings(term) {
@@ -291,6 +281,7 @@ function mountInlineSearch(input, tinyDialog = null) {
         return results.slice(0, 20);
     }
     function search() {
+        syncClear();
         if (applying || (headingPending && (input.value === lastValue || input.value.startsWith('#')))) return;
         headingPending = false;
         if (input.value === lastValue && !dismissed) return;
@@ -300,6 +291,10 @@ function mountInlineSearch(input, tinyDialog = null) {
         const term = input.value.trim();
         if (datalist && [...datalist.options].some(o => o.value === term)) return;
         const localUrl = inlineLocalUrl(term);
+        // Empty/short queries belong to our inline search too. Otherwise TinyMCE
+        // can reopen its own history popup when the URL is erased. Keep native
+        // suggestions available for anchors and external URLs.
+        suppressNative(Boolean(localUrl) || (!term.startsWith('#') && !isInlineUrl(term)));
         const current = generation;
         const stillCurrent = () => current === generation && input.isConnected && input.value.trim() === term;
         if (localUrl) {
@@ -333,6 +328,32 @@ function mountInlineSearch(input, tinyDialog = null) {
             } catch { if (stillCurrent()) show(local, inlineMessages.search_error); }
         }, 250);
     }
+    clearButton.addEventListener('mousedown', event => event.preventDefault());
+    clearButton.addEventListener('click', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (input.disabled || input.readOnly) return;
+        cancelPending();
+        headingPending = false;
+        applying = true;
+        try {
+            if (tinyDialog) {
+                const data = tinyDialog.getData();
+                const updates = {url: {value: ''}};
+                // Use the native API without changing the user's other fields.
+                if (typeof data.text === 'string') updates.text = data.text;
+                if (typeof data.title === 'string') updates.title = data.title;
+                tinyDialog.setData(updates);
+            } else {
+                input.value = '';
+                input.dispatchEvent(new Event('input', {bubbles: true}));
+                input.dispatchEvent(new Event('change', {bubbles: true}));
+            }
+        } finally { applying = false; }
+        lastValue = null;
+        search();
+        input.focus();
+    });
     input.addEventListener('input', search);
     input.addEventListener('change', search);
     input.addEventListener('focusin', search);
@@ -353,9 +374,11 @@ function mountInlineSearch(input, tinyDialog = null) {
             if (tinyDialog) suppressNative(true);
         }
     }, true);
+    syncClear();
     if (document.activeElement === input) search();
     return () => {
         close();
+        suppressNative(false);
         observer?.disconnect();
         if (tinyDialog) tinySearchInputs.delete(input);
     };
