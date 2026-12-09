@@ -1,13 +1,40 @@
-/* TinyMCE's skin resets height, padding, margin and borders using
-   .tox :not(svg):not(rect). Scope our rules to the native dialog so they
-   win even when the editor loads its skin after this module. */
+/* Keep the search layout stable, including with late-loaded TinyMCE skin. */
+.editor-form-modal:has(.bspl-inline-host) {
+    box-sizing: border-box;
+    width: min(480px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+    min-width: 0;
+}
+.editor-action-input-container.bspl-inline-action {
+    display: flex;
+    align-items: flex-start;
+    min-width: 0;
+}
+.editor-link-field-container.bspl-inline-host {
+    min-width: 0;
+}
+.bspl-inline-action > .editor-link-field-container.bspl-inline-host {
+    flex: 1 1 0;
+    width: 0;
+}
+.editor-link-field-container.bspl-inline-host > :first-child {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+.editor-link-field-container.bspl-inline-host .bspl-inline-url {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+}
 :is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-panel {
     box-sizing: border-box;
     height: min(220px, 35vh);
     min-height: min(220px, 35vh);
     max-height: min(220px, 35vh);
     flex: 0 0 auto;
-    width: 100%;
+    width: var(--bspl-field-width, 100%);
+    max-width: 100%;
     min-width: 0;
     border: 1px solid currentColor;
     border-color: color-mix(in srgb, currentColor 25%, transparent);
@@ -16,6 +43,29 @@
     overflow: hidden;
     padding: 2px;
 }
+:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-preview {
+    box-sizing: border-box;
+    display: block;
+    width: var(--bspl-field-width, 100%);
+    max-width: 100%;
+    min-width: 0;
+    height: 24px;
+    min-height: 24px;
+    max-height: 24px;
+    line-height: 24px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: .85em;
+    margin: 0;
+    padding: 0 2px;
+}
+:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-preview a {
+    color: inherit;
+    text-decoration: underline;
+    font-size: inherit;
+    line-height: inherit;
+}
 :is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-panel .bspl-inline-results:not([hidden]) {
     display: block;
     box-sizing: border-box;
@@ -23,10 +73,12 @@
     min-height: 0;
     max-height: 100%;
     overflow-y: auto;
+    overflow-x: hidden;
     overscroll-behavior: contain;
+    scrollbar-gutter: stable;
 }
 :is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-panel [hidden] { display: none !important; }
-:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-status { padding: 8px; opacity: .75; font-size: .9em; }
+:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-status { padding: 8px; opacity: .75; font-size: .9em; overflow-wrap: anywhere; }
 :is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-item {
     display: flex;
     align-items: center;
@@ -35,17 +87,21 @@
     cursor: pointer;
     border-radius: 3px;
     min-width: 0;
+    box-sizing: border-box;
 }
-:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-item:hover, :is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-item[aria-selected="true"] {
+:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-item:hover,
+:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-item.bspl-inline-active {
     background: color-mix(in srgb, currentColor 12%, transparent);
+}
+:is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-item[aria-selected="true"] {
+    background: color-mix(in srgb, currentColor 18%, transparent);
+    box-shadow: inset 3px 0 currentColor;
 }
 :is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-item [data-bspl-icon] { flex: 0 0 22px; display: flex; }
 :is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-item svg { width: 22px; height: 22px; fill: currentColor; }
 :is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-content { display: grid; min-width: 0; gap: 2px; }
 :is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-name, :is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-path { overflow-wrap: anywhere; }
 :is(.editor-link-field-container, .tox .tox-dialog) .bspl-inline-path { opacity: .75; font-size: .85em; }
-
-/* Suppress TinyMCE's URL history/anchor popup only during an entity query. */
 body.bspl-tiny-search-active .tox-dialog__popups { display: none !important; }
 .tox-dialog .bspl-inline-results { box-sizing: border-box; width: 100%; }
 .tox-dialog .bspl-inline-item { white-space: normal; }

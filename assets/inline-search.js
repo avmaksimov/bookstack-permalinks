@@ -3,10 +3,7 @@ const inlineMounted = new WeakSet();
 let inlineSequence = 0;
 const tinySearchInputs = new WeakMap();
 
-// TinyMCE 6.8.4's urlinput handler calls trim() on every input event.
-// A trailing space is an unfinished search word, not a finished URL.
-// Stop only those intermediate input events before Alloy normalizes them;
-// the next non-space character is processed normally by the native field.
+// Preserve unfinished search words before TinyMCE trims the input.
 window.addEventListener('input', event => {
     const input = event.target;
     const search = tinySearchInputs.get(input);
@@ -23,9 +20,21 @@ function isInlineUrl(term) {
         || /^[^\s/]+\.[a-z\d-]{2,}(?:[/:?#].*)?$/i.test(term);
 }
 
-// TinyMCE's delegated keyboard handler can consume Space before the input's
-// own listener runs. Intercept only unmodified Space on a mounted URL field,
-// at window capture, and insert a literal character into the current selection.
+// Resolve only same-instance entity paths; never fetch a user-supplied URL.
+function inlineLocalUrl(term) {
+    if (!isInlineUrl(term) && !/^(?:link(?:-shelf|-book|-chapter)?|shelves|books)\//.test(term)) return null;
+    try {
+        const root = new URL(base.replace(/\/+$/, '') + '/');
+        const url = new URL(term, root);
+        if (url.origin !== root.origin || url.username || url.password || url.search
+            || !url.pathname.startsWith(root.pathname)) return null;
+        const path = url.pathname.slice(root.pathname.length);
+        if (!/^(?:link(?:-shelf|-book|-chapter)?\/[1-9]\d*|shelves\/[^/]+|books\/[^/]+(?:\/(?:chapter|page)\/[^/]+)?)\/?$/.test(path)) return null;
+        return {path, hash: url.hash};
+    } catch { return null; }
+}
+
+// TinyMCE's delegated keyboard handler can consume Space.
 window.addEventListener('keydown', event => {
     const input = event.target;
     if (!tinySearchInputs.has(input) || event.key !== ' ' || event.isComposing
@@ -46,11 +55,14 @@ function mountInlineSearch(input, tinyDialog = null) {
     const template = document.getElementById('bspl-inline-icons');
     if (!container || (!tinyDialog && (!form || !datalist)) || !template || !window.$http?.get) return;
     if (tinyDialog) {
-        input.type = 'text'; // Allow ordinary search text, including spaces.
+        input.type = 'text';
         tinySearchInputs.set(input, search);
     }
     inlineMounted.add(input);
-    input.removeAttribute('list'); // Native datalist cannot display icons and paths.
+    container.classList.add('bspl-inline-host');
+    if (!tinyDialog) container.closest('.editor-action-input-container')?.classList.add('bspl-inline-action');
+    input.classList.add('bspl-inline-url');
+    input.removeAttribute('list');
     const list = document.createElement('div');
     list.className = 'bspl-inline-results';
     list.id = `bspl-inline-results-${++inlineSequence}`;
@@ -63,82 +75,155 @@ function mountInlineSearch(input, tinyDialog = null) {
     status.className = 'bspl-inline-status';
     status.setAttribute('role', 'status');
     panel.append(status, list);
-    container.append(panel);
+    const preview = document.createElement('div');
+    preview.className = 'bspl-inline-preview';
+    preview.setAttribute('aria-live', 'polite');
+    container.append(panel, preview);
+
+    // Match the actual URL field width, including TinyMCE's separate browse button.
+    function measure() {
+        if (!input.isConnected) return;
+        const width = input.getBoundingClientRect().width;
+        if (width > 0) {
+            const value = `${width}px`;
+            if (container.style.getPropertyValue('--bspl-field-width') !== value) {
+                container.style.setProperty('--bspl-field-width', value);
+            }
+        }
+    }
+    const observer = tinyDialog && typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    observer?.observe(input);
+    if (tinyDialog) requestAnimationFrame(measure);
     function setStatus(message) {
         status.textContent = message;
         status.hidden = !message;
+    }
+    function setPreview(link = '') {
+        preview.replaceChildren();
+        preview.removeAttribute('title');
+        if (!link) return;
+        preview.title = link;
+        if (/^https?:\/\//i.test(link)) {
+            const anchor = document.createElement('a');
+            anchor.href = link;
+            anchor.target = '_blank';
+            anchor.rel = 'noopener noreferrer';
+            anchor.textContent = link;
+            anchor.title = link;
+            preview.append(anchor);
+        } else {
+            preview.textContent = link;
+        }
     }
     setStatus(inlineMessages.search_hint);
     input.setAttribute('role', 'combobox');
     input.setAttribute('aria-autocomplete', 'list');
     input.setAttribute('aria-controls', list.id);
     input.setAttribute('aria-expanded', 'false');
-    let generation = 0, timer, active = -1, items = [];
+    let generation = 0, timer, active = -1, selected = -1, items = [];
+    let lastValue = null, applying = false, dismissed = false, headingPending = false;
+    let autoText = null, autoTitle = null;
 
     function suppressNative(active) {
         if (tinyDialog) document.body.classList.toggle('bspl-tiny-search-active', active);
     }
-    function close() {
-        suppressNative(false);
+    function cancelPending() {
         generation++;
         clearTimeout(timer);
+    }
+    function close() {
+        suppressNative(false);
+        cancelPending();
         list.hidden = true;
         list.replaceChildren();
         setStatus(inlineMessages.search_hint);
+        setPreview();
+        preview.removeAttribute('title');
         items = [];
-        active = -1;
+        active = selected = -1;
         input.setAttribute('aria-expanded', 'false');
         input.removeAttribute('aria-activedescendant');
     }
-    function updateActive(index) {
+    function updateActive(index, scroll = true) {
         active = index;
         for (const [i, node] of [...list.children].entries()) {
-            node.setAttribute('aria-selected', String(i === active));
+            node.setAttribute('aria-selected', String(i === selected || (selected < 0 && i === active)));
+            node.classList.toggle('bspl-inline-active', i === active);
         }
-        if (active >= 0) {
+        if (active >= 0 && list.children[active]) {
             const node = list.children[active];
             input.setAttribute('aria-activedescendant', node.id);
-            // Scroll only the result list, never the surrounding modal/page.
-            const itemRect = node.getBoundingClientRect();
-            const listRect = list.getBoundingClientRect();
-            if (itemRect.top < listRect.top) list.scrollTop -= listRect.top - itemRect.top;
-            else if (itemRect.bottom > listRect.bottom) list.scrollTop += itemRect.bottom - listRect.bottom;
+            if (scroll) {
+                const itemRect = node.getBoundingClientRect();
+                const listRect = list.getBoundingClientRect();
+                if (itemRect.top < listRect.top) list.scrollTop -= listRect.top - itemRect.top;
+                else if (itemRect.bottom > listRect.bottom) list.scrollTop += itemRect.bottom - listRect.bottom;
+            }
         } else input.removeAttribute('aria-activedescendant');
+    }
+    function chosenLink(item) {
+        return usePermalinksInEditor ? permanentEntity(item).link : item.link;
     }
     function choose(item) {
         const previousQuery = input.value;
-        close();
+        cancelPending();
+        dismissed = false;
+        selected = items.indexOf(item);
+        updateActive(selected);
+        suppressNative(true);
+        applying = true;
         if (item.type === 'heading') {
-            // Native LinkField maps this option key to its Lexical heading node,
-            // generates an anchor if needed and fills the form itself.
+            // Let Lexical generate its native heading ID and fill the form.
+            headingPending = true;
             input.value = item.key;
+            lastValue = item.key;
             input.dispatchEvent(new Event('input', {bubbles: true}));
+            applying = false;
+            const current = generation;
+            const sync = (attempt = 0) => {
+                if (generation !== current || !input.isConnected) return;
+                if (input.value.startsWith('#')) {
+                    lastValue = input.value;
+                    setPreview(lastValue);
+                    headingPending = false;
+                } else if (attempt < 20) requestAnimationFrame(() => sync(attempt + 1));
+                else headingPending = false;
+            };
+            sync();
             return;
         }
-        const entity = usePermalinksInEditor ? permanentEntity(item) : item;
-        if (tinyDialog) {
-            const data = tinyDialog.getData();
-            const updates = {url: {value: entity.link, meta: {text: entity.name, title: entity.name}}};
-            // TinyMCE may auto-fill the display text with the typed URL/query.
-            if (typeof data.text === 'string' && (!data.text || (!tinyDialog.bsplInitialText && data.text === previousQuery))) updates.text = entity.name;
-            if (typeof data.title === 'string' && !data.title) updates.title = entity.name;
-            tinyDialog.setData(updates);
-            return;
-        }
-        input.value = entity.link;
-        input.dispatchEvent(new Event('change', {bubbles: true}));
-        for (const name of ['text', 'title']) {
-            const field = form.elements.namedItem(name);
-            if (field && !field.value) {
-                field.value = entity.name;
-                field.dispatchEvent(new Event('change', {bubbles: true}));
+        const link = chosenLink(item);
+        lastValue = link;
+        try {
+            if (tinyDialog) {
+                const data = tinyDialog.getData();
+                const updates = {url: {value: link, meta: {text: item.name, title: item.name}}};
+                if (typeof data.text === 'string' && (!data.text || data.text === autoText || (!tinyDialog.bsplInitialText && data.text === previousQuery))) {
+                    updates.text = autoText = item.name;
+                }
+                if (typeof data.title === 'string' && (!data.title || data.title === autoTitle)) updates.title = autoTitle = item.name;
+                tinyDialog.setData(updates);
+            } else {
+                input.value = link;
+                input.dispatchEvent(new Event('change', {bubbles: true}));
+                for (const name of ['text', 'title']) {
+                    const field = form.elements.namedItem(name);
+                    if (field && (!field.value || field.value === (name === 'text' ? autoText : autoTitle))) {
+                        field.value = item.name;
+                        if (name === 'text') autoText = item.name;
+                        else autoTitle = item.name;
+                        field.dispatchEvent(new Event('change', {bubbles: true}));
+                    }
+                }
             }
-        }
+            lastValue = input.value;
+            setPreview(link);
+        } finally { applying = false; }
     }
-    function show(results, emptyMessage = inlineMessages.search_hint) {
+    function show(results, emptyMessage = inlineMessages.search_hint, preselect = false) {
         list.replaceChildren();
         items = results;
-        active = -1;
+        active = selected = -1;
         input.removeAttribute('aria-activedescendant');
         for (const [i, item] of items.entries()) {
             const row = document.createElement('div');
@@ -169,69 +254,91 @@ function mountInlineSearch(input, tinyDialog = null) {
         list.scrollTop = 0;
         setStatus(items.length ? '' : emptyMessage);
         input.setAttribute('aria-expanded', String(!!items.length));
+        if (preselect && items.length) {
+            selected = 0;
+            updateActive(0);
+            setPreview(chosenLink(items[0]));
+        }
     }
     function headings(term) {
-        if (!datalist) return []; // TinyMCE retains its own anchor picker.
+        if (!datalist) return [];
         const filter = term.replace(/^#/, '').trim().toLocaleLowerCase();
         return [...datalist.options].filter(o => o.value && (o.label || o.textContent).toLocaleLowerCase().includes(filter))
             .slice(0, 10).map(o => ({type: 'heading', key: o.value, name: o.label || o.textContent, path: inlineMessages.current_heading}));
+    }
+    function validEntity(entity) {
+        if (!entity || !['bookshelf', 'book', 'chapter', 'page'].includes(entity.type)
+            || !Number.isSafeInteger(entity.id) || entity.id < 1 || typeof entity.name !== 'string' || !entity.name
+            || typeof entity.link !== 'string') return false;
+        return permanentEntity(entity).link !== entity.link;
     }
     function parseResults(html) {
         if (typeof html !== 'string') return [];
         const doc = new DOMParser().parseFromString(html, 'text/html');
         const results = [];
         for (const a of doc.querySelectorAll('a.entity-list-item[data-entity-type][data-entity-id]')) {
-            const type = a.dataset.entityType;
-            const id = Number(a.dataset.entityId);
-            const name = a.querySelector('.entity-list-item-name')?.textContent?.trim();
-            if (!['bookshelf', 'book', 'chapter', 'page'].includes(type) || !Number.isSafeInteger(id) || id < 1 || !name || a.classList.contains('draft') || a.classList.contains('disabled')) continue;
+            if (a.classList.contains('draft') || a.classList.contains('disabled')) continue;
             try {
-                const root = new URL(base.replace(/\/+$/, '') + '/');
-                const link = new URL(a.getAttribute('href') || '', root);
-                if (link.origin !== root.origin || !link.pathname.startsWith(root.pathname)) continue;
-                const entity = {type, id, name, link: link.href};
-                // Reject unexpected URLs, even when permanent links are disabled.
-                if (permanentEntity(entity).link === entity.link) continue;
+                const entity = {type: a.dataset.entityType, id: Number(a.dataset.entityId),
+                    name: a.querySelector('.entity-list-item-name')?.textContent?.trim(),
+                    link: new URL(a.getAttribute('href') || '', base.replace(/\/+$/, '') + '/').href};
+                if (!validEntity(entity)) continue;
                 const parents = [...a.querySelectorAll('.entity-item-snippet .text-book, .entity-item-snippet .text-chapter')].map(e => e.textContent.trim()).filter(Boolean);
-                entity.path = parents.length ? parents.join(' / ') : inlineMessages[type];
+                entity.path = parents.length ? parents.join(' / ') : inlineMessages[entity.type];
                 results.push(entity);
             } catch { /* Ignore malformed rows. */ }
         }
         return results.slice(0, 20);
     }
     function search() {
+        if (applying || (headingPending && (input.value === lastValue || input.value.startsWith('#')))) return;
+        headingPending = false;
+        if (input.value === lastValue && !dismissed) return;
+        dismissed = false;
         close();
+        lastValue = input.value;
         const term = input.value.trim();
-        // Native header selection temporarily sets a synthetic header key.
         if (datalist && [...datalist.options].some(o => o.value === term)) return;
-        if (isInlineUrl(term)) return;
+        const localUrl = inlineLocalUrl(term);
+        const current = generation;
+        const stillCurrent = () => current === generation && input.isConnected && input.value.trim() === term;
+        if (localUrl) {
+            suppressNative(true);
+            setStatus(inlineMessages.search_loading);
+            timer = setTimeout(async () => {
+                try {
+                    const response = await window.$http.get('/permalinks/lookup', {path: localUrl.path});
+                    if (!stillCurrent()) return;
+                    const entity = response.data?.entity;
+                    if (!validEntity(entity)) { show([], inlineMessages.search_empty); return; }
+                    const url = new URL(entity.link);
+                    url.hash = localUrl.hash;
+                    show([{...entity, link: url.href, path: inlineMessages[entity.type]}], inlineMessages.search_empty, true);
+                } catch { if (stillCurrent()) show([], inlineMessages.search_error); }
+            }, 250);
+            return;
+        }
+        if (isInlineUrl(term)) return; // Native external URL handling.
         const local = headings(term);
         show(local, term.startsWith('#') && datalist ? inlineMessages.search_empty : inlineMessages.search_hint);
         if (term.startsWith('#') || term.length < 2) return;
         suppressNative(true);
         if (!local.length) setStatus(inlineMessages.search_loading);
-        const current = generation;
         timer = setTimeout(async () => {
             try {
                 const response = await window.$http.get('/search/entity-selector', {
                     types: 'page,book,chapter,bookshelf', permission: 'view', term,
                 });
-                if (current !== generation || !input.isConnected || document.activeElement !== input || input.value.trim() !== term) return;
-                show([...local, ...parseResults(response.data)], inlineMessages.search_empty);
-            } catch {
-                if (current === generation && input.isConnected && document.activeElement === input) {
-                    show(local, inlineMessages.search_error);
-                }
-            }
+                if (stillCurrent()) show([...local, ...parseResults(response.data)], inlineMessages.search_empty);
+            } catch { if (stillCurrent()) show(local, inlineMessages.search_error); }
         }, 250);
     }
     input.addEventListener('input', search);
-    input.addEventListener('change', close);
+    input.addEventListener('change', search);
     input.addEventListener('focusin', search);
-    input.addEventListener('blur', close);
+    // Do not clear the list when focus moves to another field or result.
     input.addEventListener('keydown', e => {
         if (e.isComposing) return;
-        // Keep typing local; do not cancel the browser's normal space insertion.
         if (e.key === ' ') { e.stopImmediatePropagation(); return; }
         if (list.hidden || !items.length) return;
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -242,18 +349,19 @@ function mountInlineSearch(input, tinyDialog = null) {
             e.preventDefault(); e.stopImmediatePropagation(); choose(items[active]);
         } else if (e.key === 'Escape') {
             e.preventDefault(); e.stopImmediatePropagation(); close();
+            dismissed = true;
             if (tinyDialog) suppressNative(true);
         }
     }, true);
     if (document.activeElement === input) search();
     return () => {
         close();
+        observer?.disconnect();
         if (tinyDialog) tinySearchInputs.delete(input);
     };
 }
 
 // The native dialog is built on demand and focuses its first input on show.
-// Delegation avoids polling and global MutationObservers.
 document.addEventListener('focusin', event => {
     const input = event.target;
     if (input instanceof HTMLInputElement && input.matches('.editor-form-modal .editor-link-field-container input[name="url"]')) {
@@ -261,8 +369,7 @@ document.addEventListener('focusin', event => {
     }
 });
 
-// TinyMCE 6.8.x opens a structured dialog through its window manager.
-// Match the native link dialog's schema, never an image/media dialog.
+// Match TinyMCE's native link dialog schema, not image/media dialogs.
 function installTinyLinkDialog(editor) {
     const manager = editor?.windowManager;
     if (!manager || typeof manager.open !== 'function' || manager.open.bsplInlineWrapped) return;
@@ -287,7 +394,6 @@ function installTinyLinkDialog(editor) {
             const dialogs = [...document.querySelectorAll('.tox-dialog')].filter(el => !existing.has(el));
             const input = dialogs.length === 1 ? dialogs[0].querySelector('input.tox-textfield[type="url"]') : null;
             if (!input) return false;
-            // Keep the native dialog API and do not modify any other editor forms.
             cleanup = mountInlineSearch(input, {
                 getData: () => api.getData(),
                 setData: data => api.setData(data),
@@ -302,7 +408,6 @@ function installTinyLinkDialog(editor) {
     manager.open = wrapped;
 }
 
-// BookStack exposes this public TinyMCE lifecycle event before initialization.
 document.addEventListener('editor-tinymce::setup', event => {
     const editor = event.detail?.editor;
     if (!editor) return;
